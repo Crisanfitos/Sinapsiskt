@@ -1,0 +1,16 @@
+<component name="libraryTable">
+  <library name="Gradle: androidx.core:core:1.13.1@aar" external-system-id="GRADLE">
+    <ANNOTATIONS>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8b914701c3e68ec5a5fd28da6588b759/transformed/core-1.13.1/annotations.zip!/" />
+    </ANNOTATIONS>
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8b914701c3e68ec5a5fd28da6588b759/transformed/core-1.13.1/jars/classes.jar!/" />
+      <root url="file://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8b914701c3e68ec5a5fd28da6588b759/transformed/core-1.13.1/res" />
+      <root url="file://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8b914701c3e68ec5a5fd28da6588b759/transformed/core-1.13.1/AndroidManifest.xml" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/modules-2/files-2.1/androidx.core/core/1.13.1/b0c9edc0bc9e5113630fbaca0967ef604097ba6f/core-1.13.1-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

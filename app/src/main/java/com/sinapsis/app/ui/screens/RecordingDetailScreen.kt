@@ -217,7 +217,7 @@ fun RecordingDetailScreen(
                     }
                     if (uiState.compressLog != null) {
                         Text(
-                            uiState.compressLog,
+                            text = uiState.compressLog!!,
                             color = SinapsisColors.TextSecondary,
                             style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
                         )

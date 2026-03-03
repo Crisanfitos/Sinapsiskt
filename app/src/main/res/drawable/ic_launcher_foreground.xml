@@ -4,19 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Brain/Sinapsis icon - neural connection symbol -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,30 C46,30 40,36 40,44 C40,48 42,51 45,53 L45,62 C45,63.1 45.9,64 47,64 L61,64 C62.1,64 63,63.1 63,62 L63,53 C66,51 68,48 68,44 C68,36 62,30 54,30Z M54,34 C59.5,34 64,38.5 64,44 C64,47 62.5,49.5 60.2,51 L59,51.8 L59,60 L49,60 L49,51.8 L47.8,51 C45.5,49.5 44,47 44,44 C44,38.5 48.5,34 54,34Z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51,67 L57,67 L57,70 C57,71.1 56.1,72 55,72 L53,72 C51.9,72 51,71.1 51,70 L51,67Z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M52,42 L56,42 L56,54 L52,54Z"
-        android:strokeWidth="0"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M48,46 L60,46 L60,50 L48,50Z"
-        android:strokeWidth="0"/>
+        android:fillColor="#000000"
+        android:pathData="M54,14C31.9,14 14,31.9 14,54C14,76.1 31.9,94 54,94C76.1,94 94,76.1 94,54C94,31.9 76.1,14 54,14ZM54,86C36.3,86 22,71.7 22,54C22,36.3 36.3,22 54,22C71.7,22 86,36.3 86,54C86,71.7 71.7,86 54,86Z"/>
 </vector>

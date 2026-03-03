@@ -1,0 +1,72 @@
+﻿.\gradlew.bat : e: file:///C:/Users/dibuj/Documents/Sinapsi
+sKt/app/src/main/java/com/sinapsis/app/services/AudioCompre
+ssor.kt:54:13 Unresolved reference 'extractor'.
+En línea: 1 Carácter: 1
++ .\gradlew.bat clean assembleDebug --console=plain > 
+build_output6.txt ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (e: file:///C: 
+   /U...ce 'extractor'.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:59:31 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:60:30 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:74:13 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:130:42 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:136:39 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:138:29 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/services/AudioCompressor.kt:227:19 
+Unresolved reference 'extractor'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:21:32 Unresolved 
+reference 'Secondary'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:22:31 Unresolved 
+reference 'Tertiary'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:23:33 Unresolved 
+reference 'BackgroundDark'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:24:30 Unresolved 
+reference 'SurfaceDark'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:29:32 Unresolved 
+reference 'Secondary'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:30:31 Unresolved 
+reference 'Tertiary'.
+e: file:///C:/Users/dibuj/Documents/SinapsisKt/app/src/main
+/java/com/sinapsis/app/ui/theme/Theme.kt:70:22 Argument 
+type mismatch: actual type is 'kotlin.text.Typography', 
+but 'androidx.compose.material3.Typography' was expected.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.c
+ompilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinC
+ompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 6s

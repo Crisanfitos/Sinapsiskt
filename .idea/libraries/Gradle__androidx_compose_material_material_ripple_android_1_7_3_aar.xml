@@ -1,0 +1,13 @@
+<component name="libraryTable">
+  <library name="Gradle: androidx.compose.material:material-ripple-android:1.7.3@aar" external-system-id="GRADLE">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8e6a1136421fae01aaf8706b69ffc083/transformed/material-ripple-release/jars/classes.jar!/" />
+      <root url="file://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8e6a1136421fae01aaf8706b69ffc083/transformed/material-ripple-release/res" />
+      <root url="file://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/8e6a1136421fae01aaf8706b69ffc083/transformed/material-ripple-release/AndroidManifest.xml" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/modules-2/files-2.1/androidx.compose.material/material-ripple-android/1.7.3/7850da88009864d77e29340230e91bcb270656d9/material-ripple-android-1.7.3-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

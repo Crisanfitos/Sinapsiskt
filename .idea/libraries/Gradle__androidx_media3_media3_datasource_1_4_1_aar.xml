@@ -1,0 +1,15 @@
+<component name="libraryTable">
+  <library name="Gradle: androidx.media3:media3-datasource:1.4.1@aar" external-system-id="GRADLE">
+    <ANNOTATIONS>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/241577e4e9f97ab5f4349cd5d68d64aa/transformed/media3-datasource-1.4.1/annotations.zip!/" />
+    </ANNOTATIONS>
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/241577e4e9f97ab5f4349cd5d68d64aa/transformed/media3-datasource-1.4.1/jars/classes.jar!/" />
+      <root url="file://$PROJECT_DIR$/.gradle/8.7/caches/8.8/transforms/241577e4e9f97ab5f4349cd5d68d64aa/transformed/media3-datasource-1.4.1/AndroidManifest.xml" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$PROJECT_DIR$/.gradle/8.7/caches/modules-2/files-2.1/androidx.media3/media3-datasource/1.4.1/7e17266c3e50e59d081bd5f589040037a04c5792/media3-datasource-1.4.1-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

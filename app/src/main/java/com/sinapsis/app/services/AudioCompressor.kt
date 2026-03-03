@@ -21,20 +21,36 @@ class AudioCompressor {
         private const val CODEC_TIMEOUT_US = 10_000L   // 10ms
     }
 
+    private var startTimeRef = 0L
+
+    private fun logTime(msg: String) {
+        val elapsed = System.currentTimeMillis() - startTimeRef
+        Log.d(TAG, "[+${elapsed}ms] $msg")
+    }
+
+    private fun logTimeOnce(key: String, msg: String) {
+        val elapsed = System.currentTimeMillis() - startTimeRef
+        Log.d(TAG, "[+${elapsed}ms] $msg")
+    }
+
     /**
      * Compresses an audio file to mono, 16kHz, 32kbps AAC.
      * Uses Android's native MediaCodec for hardware-accelerated encoding.
      */
     suspend fun compress(inputFile: File, outputFile: File): File = withContext(Dispatchers.IO) {
-        Log.d(TAG, "Iniciando compresión: ${inputFile.name} -> ${outputFile.name}")
+        startTimeRef = System.currentTimeMillis()
+        logTime("=== INICIO COMPRESION ===")
+        logTime("Input: ${inputFile.name} (${inputFile.length()} bytes)")
+        logTime("Output: ${outputFile.name}")
         if (!inputFile.exists()) throw IllegalArgumentException("Input file not found")
         if (outputFile.exists()) outputFile.delete()
 
-        val extractor = MediaExtractor()
+        logTime("Creando extractor...")
         var decoder: MediaCodec? = null
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
 
+        val extractor = MediaExtractor()
         try {
             extractor.setDataSource(inputFile.absolutePath)
 
@@ -55,6 +71,7 @@ class AudioCompressor {
                 throw IllegalStateException("No audio track found")
             }
 
+            logTime("Track de audio encontrado: index=$audioTrackIndex")
             extractor.selectTrack(audioTrackIndex)
 
             val inputMime = inputFormat.getString(MediaFormat.KEY_MIME)!!
@@ -65,12 +82,16 @@ class AudioCompressor {
 
             Log.d(TAG, "Formato entrada: $inputMime, $inputSampleRate Hz, $inputChannels canales")
 
+            logTime("Configurando decoder...")
             // Configure decoder
             decoder = MediaCodec.createDecoderByType(inputMime)
             decoder.configure(inputFormat, null, null, 0)
             decoder.start()
 
+            logTime("Decoder iniciado: $inputMime")
+
             // Configure encoder (AAC)
+            logTime("Configurando encoder AAC...")
             val encoderFormat = MediaFormat.createAudioFormat(
                 MediaFormat.MIMETYPE_AUDIO_AAC,
                 TARGET_SAMPLE_RATE,
@@ -84,9 +105,11 @@ class AudioCompressor {
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
             encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
+            logTime("Encoder iniciado")
 
             // Muxer - created after encoder outputs format
             muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            logTime("Muxer creado, iniciando loop de procesamiento...")
 
             var muxerTrackIndex = -1
             var muxerStarted = false
@@ -96,6 +119,9 @@ class AudioCompressor {
             
             var processedFrames = 0
 
+            logTime("=== INICIO BUCLE PRINCIPAL ===")
+            val loopStartTime = System.currentTimeMillis()
+            var lastLogTime = loopStartTime
             while (!encoderDone) {
                 // Feed input to decoder
                 if (!inputDone) {
@@ -180,8 +206,8 @@ class AudioCompressor {
                             encodedData.limit(encBufferInfo.offset + encBufferInfo.size)
                             muxer.writeSampleData(muxerTrackIndex, encodedData, encBufferInfo)
                             processedFrames++
-                            if (processedFrames % 500 == 0) {
-                                Log.d(TAG, "Frames procesados: $processedFrames")
+                            if (processedFrames % 100 == 0) {
+                                logTime("Procesando frame $processedFrames")
                             }
                         }
 
@@ -194,6 +220,7 @@ class AudioCompressor {
                 }
             }
             Log.d(TAG, "Compresión finalizada. Tamaño final: ${outputFile.length()} bytes")
+            logTime("=== FIN COMPRESION ===")
         } catch (e: Exception) {
             Log.e(TAG, "Error durante la compresión: ${e.message}", e)
             throw e
@@ -268,13 +295,13 @@ class AudioCompressor {
 
                 val buffer = ByteBuffer.allocate(1024 * 1024) // 1MB buffer
                 val bufferInfo = MediaCodec.BufferInfo()
-                var reachedEnd = false
+                var reachedFileEnd = false
 
-                while (!reachedEnd) {
+                while (true) {
                     buffer.clear()
                     val sampleSize = extractor.readSampleData(buffer, 0)
                     if (sampleSize < 0) {
-                        reachedEnd = true
+                        reachedFileEnd = true
                         break
                     }
 
@@ -283,11 +310,14 @@ class AudioCompressor {
                         break
                     }
 
-                    bufferInfo.offset = 0
-                    bufferInfo.size = sampleSize
-                    bufferInfo.presentationTimeUs = sampleTime - segmentStartUs
-                    bufferInfo.flags = extractor.sampleFlags
+                    // Map flags to avoid IntDef error
+                    val extractorFlags = extractor.sampleFlags
+                    var codecFlags = 0
+                    if ((extractorFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                        codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+                    }
 
+                    bufferInfo.set(0, sampleSize, sampleTime - segmentStartUs, codecFlags)
                     muxer.writeSampleData(muxerTrackIndex, buffer, bufferInfo)
                     extractor.advance()
                 }
@@ -299,6 +329,8 @@ class AudioCompressor {
                     segments.add(segmentFile)
                     Log.d(TAG, "Segmento $segmentIndex finalizado (${segmentFile.length()} bytes)")
                 }
+
+                if (reachedFileEnd) break
 
                 segmentStartUs = segmentEndUs
                 segmentIndex++
