@@ -1,7 +1,0 @@
-﻿C:\Users\dibuj\Documents\SinapsisKt\app\src\main\java\com\sinapsis\app\data\db\AppDatabase.kt
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\java\com\sinapsis\app\services\AudioRecorderService.kt
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\java\com\sinapsis\app\ui\components\AudioPlayer.kt
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\java\com\sinapsis\app\ui\screens\SettingsScreen.kt
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\java\com\sinapsis\app\ui\theme\Theme.kt
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\res\mipmap-anydpi-v26\ic_launcher.xml
-C:\Users\dibuj\Documents\SinapsisKt\app\src\main\res\mipmap-anydpi-v26\ic_launcher_round.xml
