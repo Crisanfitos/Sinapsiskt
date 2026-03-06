@@ -10,6 +10,7 @@ import com.sinapsis.app.services.NotesService
 import com.sinapsis.app.services.TranscriptionPipeline
 import com.sinapsis.app.services.TranscriptionService
 import com.sinapsis.app.services.WordExportService
+import com.sinapsis.app.services.TaskQueueManager
 
 class SinapsisApp : Application() {
 
@@ -23,6 +24,8 @@ class SinapsisApp : Application() {
     val transcriptionPipeline by lazy {
         TranscriptionPipeline(this, audioAnalyzer, audioCompressor, transcriptionService)
     }
+    
+    val taskQueueManager by lazy { TaskQueueManager(this) }
 
     val notesService by lazy { NotesService(apiKey) }
     val wordExportService by lazy { WordExportService(this) }

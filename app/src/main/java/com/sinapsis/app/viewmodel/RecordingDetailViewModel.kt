@@ -17,14 +17,7 @@ import java.io.File
 data class DetailUiState(
     val recording: RecordingEntity? = null,
     val isLoading: Boolean = true,
-    val isTranscribing: Boolean = false,
     val isGeneratingNotes: Boolean = false,
-    val isCompressing: Boolean = false,
-    val pipelinePhase: TranscriptionPipeline.Phase? = null,
-    val pipelineDetail: String = "",
-    val transcriptionStep: Int = 0,
-    val transcriptionTotalSteps: Int = 0,
-    val compressLog: String? = null,
     val error: String? = null,
     val isDeleted: Boolean = false
 )
@@ -33,8 +26,7 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
 
     private val app = application as SinapsisApp
     private val repository = app.repository
-    private val pipeline = app.transcriptionPipeline
-    private val compressor = AudioCompressor()
+    private val taskQueueManager = app.taskQueueManager
     private val notesService = app.notesService
     private val wordExportService = app.wordExportService
 
@@ -44,83 +36,11 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
     fun loadRecording(id: Long) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
-            val recording = repository.getById(id)
-            _uiState.value = _uiState.value.copy(recording = recording, isLoading = false)
-        }
-    }
-
-    // ---------- COMPRESIÓN ----------
-    fun compressAudio() {
-        val recording = _uiState.value.recording ?: return
-        viewModelScope.launch {
-            try {
-                _uiState.value = _uiState.value.copy(isCompressing = true, compressLog = "Iniciando compresión con remuestreo...", error = null)
-                val inputFile = File(recording.audioUri)
-                if (!inputFile.exists()) throw Exception("Archivo de audio no encontrado")
-                val outputFile = File(inputFile.parentFile, "compressed_debug_${System.currentTimeMillis()}.m4a")
-                val startTime = System.currentTimeMillis()
-                
-                compressor.compress(inputFile, outputFile) { progress ->
-                    _uiState.value = _uiState.value.copy(compressLog = "Comprimiendo... $progress%")
-                }
-                
-                val time = System.currentTimeMillis() - startTime
-                val reduction = ((1.0 - outputFile.length().toDouble() / inputFile.length()) * 100).toInt()
-                val logMsg = "¡Comprimido en $time ms!\nTamaño: ${inputFile.length()/1024/1024} MB -> ${outputFile.length()/1024/1024} MB (-$reduction%)"
-                _uiState.value = _uiState.value.copy(isCompressing = false, compressLog = logMsg)
-                Toast.makeText(app, "Log: $logMsg", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isCompressing = false, error = "Error: ${e.message}")
-            }
-        }
-    }
-
-    fun compressFast() {
-        val recording = _uiState.value.recording ?: return
-        viewModelScope.launch {
-            try {
-                _uiState.value = _uiState.value.copy(isCompressing = true, compressLog = "Iniciando compresión rápida...", error = null)
-                val inputFile = File(recording.audioUri)
-                if (!inputFile.exists()) throw Exception("Archivo de audio no encontrado")
-                val outputFile = File(inputFile.parentFile, "compressed_fast_${System.currentTimeMillis()}.m4a")
-                val startTime = System.currentTimeMillis()
-                
-                compressor.compressFast(inputFile, outputFile) { progress ->
-                    _uiState.value = _uiState.value.copy(compressLog = "Compresión rápida... $progress%")
-                }
-                
-                val time = System.currentTimeMillis() - startTime
-                val reduction = ((1.0 - outputFile.length().toDouble() / inputFile.length()) * 100).toInt()
-                val logMsg = "¡Fast en $time ms!\nTamaño: ${inputFile.length()/1024/1024} MB -> ${outputFile.length()/1024/1024} MB (-$reduction%)"
-                _uiState.value = _uiState.value.copy(isCompressing = false, compressLog = logMsg)
-                Toast.makeText(app, "Log: $logMsg", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isCompressing = false, error = "Error Fast: ${e.message}")
-            }
-        }
-    }
-
-    fun compressWithTransformer(context: android.content.Context) {
-        val recording = _uiState.value.recording ?: return
-        viewModelScope.launch {
-            try {
-                _uiState.value = _uiState.value.copy(isCompressing = true, compressLog = "Iniciando compresión Transformer...", error = null)
-                val inputFile = File(recording.audioUri)
-                if (!inputFile.exists()) throw Exception("Archivo de audio no encontrado")
-                val outputFile = File(inputFile.parentFile, "compressed_transformer_${System.currentTimeMillis()}.m4a")
-                val startTime = System.currentTimeMillis()
-                
-                compressor.compressWithTransformer(context, inputFile, outputFile) { progress ->
-                    _uiState.value = _uiState.value.copy(compressLog = "Transformer... $progress%")
-                }
-                
-                val time = System.currentTimeMillis() - startTime
-                val reduction = ((1.0 - outputFile.length().toDouble() / inputFile.length()) * 100).toInt()
-                val logMsg = "¡Transformer OK: $time ms!\nTamaño: ${inputFile.length()/1024/1024} MB -> ${outputFile.length()/1024/1024} MB (-$reduction%)"
-                _uiState.value = _uiState.value.copy(isCompressing = false, compressLog = logMsg)
-                Toast.makeText(app, "Log: $logMsg", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isCompressing = false, error = "Error Transformer: ${e.message}")
+            repository.getByIdFlow(id).collect { recording ->
+                _uiState.value = _uiState.value.copy(
+                    recording = recording,
+                    isLoading = false
+                )
             }
         }
     }
@@ -132,45 +52,9 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
             _uiState.value = _uiState.value.copy(error = "API Key no configurada")
             return
         }
-        viewModelScope.launch {
-            try {
-                _uiState.value = _uiState.value.copy(
-                    isTranscribing = true,
-                    error = null,
-                    pipelinePhase = null,
-                    pipelineDetail = ""
-                )
-                repository.updateStatus(recording.id, RecordingEntity.STATUS_TRANSCRIBING)
-                val audioFile = File(recording.audioUri)
-                if (!audioFile.exists()) throw Exception("Archivo de audio no encontrado")
-                val transcription = pipeline.execute(audioFile) { progress ->
-                    _uiState.value = _uiState.value.copy(
-                        pipelinePhase = progress.phase,
-                        pipelineDetail = progress.detail,
-                        transcriptionStep = progress.currentStep,
-                        transcriptionTotalSteps = progress.totalSteps
-                    )
-                }
-                repository.updateTranscription(recording.id, transcription, RecordingEntity.STATUS_TRANSCRIBED)
-                val updated = repository.getById(recording.id)
-                _uiState.value = _uiState.value.copy(
-                    recording = updated,
-                    isTranscribing = false,
-                    pipelinePhase = null,
-                    pipelineDetail = ""
-                )
-            } catch (e: Exception) {
-                repository.updateStatus(recording.id, RecordingEntity.STATUS_ERROR)
-                val updated = repository.getById(recording.id)
-                _uiState.value = _uiState.value.copy(
-                    recording = updated,
-                    isTranscribing = false,
-                    pipelinePhase = null,
-                    pipelineDetail = "",
-                    error = "Error al transcribir: ${e.message}"
-                )
-            }
-        }
+        
+        // Encolamos la tarea en WorkManager en lugar de procesarla en línea
+        taskQueueManager.enqueueTranscription(recording.id)
     }
 
     // ---------- GENERAR APUNTES ----------

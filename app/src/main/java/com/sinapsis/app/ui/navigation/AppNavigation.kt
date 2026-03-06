@@ -8,6 +8,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -26,11 +28,13 @@ import com.sinapsis.app.ui.screens.HomeScreen
 import com.sinapsis.app.ui.screens.RecordScreen
 import com.sinapsis.app.ui.screens.RecordingDetailScreen
 import com.sinapsis.app.ui.screens.SettingsScreen
+import com.sinapsis.app.ui.screens.TaskQueueScreen
 import com.sinapsis.app.ui.theme.SinapsisColors
 
 sealed class Screen(val route: String) {
     data object Home : Screen("home")
     data object Record : Screen("record")
+    data object TaskQueue : Screen("task_queue")
     data object Settings : Screen("settings")
     data object RecordingDetail : Screen("recording/{id}") {
         fun createRoute(id: Long) = "recording/$id"
@@ -47,6 +51,7 @@ data class BottomNavItem(
 val bottomNavItems = listOf(
     BottomNavItem(Screen.Home, "Inicio", Icons.Filled.Home, Icons.Outlined.Home),
     BottomNavItem(Screen.Record, "Grabar", Icons.Filled.Mic, Icons.Outlined.Mic),
+    BottomNavItem(Screen.TaskQueue, "Tareas", Icons.Filled.List, Icons.Outlined.List),
     BottomNavItem(Screen.Settings, "Ajustes", Icons.Filled.Settings, Icons.Outlined.Settings)
 )
 
@@ -140,6 +145,10 @@ fun AppNavigation() {
                         }
                     }
                 )
+            }
+
+            composable(Screen.TaskQueue.route) {
+                TaskQueueScreen()
             }
 
             composable(Screen.Settings.route) {

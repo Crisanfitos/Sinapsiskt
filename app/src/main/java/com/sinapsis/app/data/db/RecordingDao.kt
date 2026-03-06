@@ -14,6 +14,9 @@ interface RecordingDao {
     @Query("SELECT * FROM recordings WHERE id = :id")
     suspend fun getRecordingById(id: Long): RecordingEntity?
 
+    @Query("SELECT * FROM recordings WHERE id = :id")
+    fun getRecordingByIdFlow(id: Long): Flow<RecordingEntity?>
+
     @Insert
     suspend fun insertRecording(recording: RecordingEntity): Long
 
@@ -25,6 +28,18 @@ interface RecordingDao {
 
     @Query("UPDATE recordings SET status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE recordings SET compressed_uri = :compressedUri, status = :status, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateCompressedUri(id: Long, compressedUri: String, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE recordings SET compression_progress = :progress, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateCompressionProgress(id: Long, progress: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE recordings SET transcription_progress = :progress, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateTranscriptionProgress(id: Long, progress: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM recordings WHERE status IN ('queued', 'compressing', 'transcribing') ORDER BY updated_at DESC")
+    fun getActiveJobs(): Flow<List<RecordingEntity>>
 
     @Query("DELETE FROM recordings WHERE id = :id")
     suspend fun deleteRecording(id: Long)

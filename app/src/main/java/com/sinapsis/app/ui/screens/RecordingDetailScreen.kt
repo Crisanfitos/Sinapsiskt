@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.sinapsis.app.data.db.RecordingEntity
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -204,49 +205,6 @@ fun RecordingDetailScreen(
                         audioUri = recording.audioUri,
                         durationSeconds = recording.duration
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.compressAudio() },
-                            enabled = !uiState.isCompressing,
-                            colors = ButtonDefaults.buttonColors(containerColor = SinapsisColors.Primary),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Con resample", fontSize = 12.sp)
-                        }
-
-                        Button(
-                            onClick = { viewModel.compressFast() },
-                            enabled = !uiState.isCompressing,
-                            colors = ButtonDefaults.buttonColors(containerColor = SinapsisColors.PrimaryLight),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Sin resample", fontSize = 12.sp)
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(4.dp))
-                    
-                    Button(
-                        onClick = { viewModel.compressWithTransformer(context) },
-                        enabled = !uiState.isCompressing,
-                        colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF4CAF50)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Compress, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Transformer (Recomendado)", color = androidx.compose.ui.graphics.Color.White)
-                    }
-                    if (uiState.compressLog != null) {
-                        Text(
-                            text = uiState.compressLog!!,
-                            color = SinapsisColors.TextSecondary,
-                            style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
-                        )
-                    }
                 }
 
                 // Transcription section
@@ -272,14 +230,44 @@ fun RecordingDetailScreen(
                         }
                     }
                 ) {
+                    val isActiveTask = recording.status == RecordingEntity.STATUS_QUEUED || 
+                                       recording.status == RecordingEntity.STATUS_COMPRESSING || 
+                                       recording.status == RecordingEntity.STATUS_TRANSCRIBING
                     if (recording.transcription.isNullOrEmpty()) {
-                        if (uiState.isTranscribing) {
-                            TranscriptionProgressCard(
-                                phase = uiState.pipelinePhase,
-                                detail = uiState.pipelineDetail,
-                                currentStep = uiState.transcriptionStep,
-                                totalSteps = uiState.transcriptionTotalSteps
-                            )
+                        if (isActiveTask) {
+                            val progressText = when (recording.status) {
+                                RecordingEntity.STATUS_QUEUED -> "En cola..."
+                                RecordingEntity.STATUS_COMPRESSING -> "Comprimiendo (${recording.compressionProgress}%)"
+                                RecordingEntity.STATUS_TRANSCRIBING -> "Transcribiendo (${recording.transcriptionProgress}%)"
+                                else -> "Procesando..."
+                            }
+                            val progressValue = when (recording.status) {
+                                RecordingEntity.STATUS_COMPRESSING -> recording.compressionProgress / 100f
+                                RecordingEntity.STATUS_TRANSCRIBING -> recording.transcriptionProgress / 100f
+                                else -> 0f
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CircularProgressIndicator(
+                                    color = SinapsisColors.Accent,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    progressText,
+                                    color = SinapsisColors.TextSecondary,
+                                    fontSize = 14.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                LinearProgressIndicator(
+                                    progress = { progressValue.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                    color = SinapsisColors.Accent,
+                                    trackColor = SinapsisColors.SurfaceLight
+                                )
+                            }
                         } else {
                             Button(
                                 onClick = { viewModel.transcribe() },
@@ -316,7 +304,7 @@ fun RecordingDetailScreen(
                             onClick = { showRetranscribeDialog = true },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            enabled = !uiState.isTranscribing,
+                            enabled = !isActiveTask,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = SinapsisColors.TextSecondary
                             )
@@ -422,136 +410,7 @@ private fun formatTranscriptionForClipboard(text: String): String {
     """.trimIndent()
 }
 
-@Composable
-private fun TranscriptionProgressCard(
-    phase: TranscriptionPipeline.Phase?,
-    detail: String,
-    currentStep: Int,
-    totalSteps: Int
-) {
-    val targetProgress = when (phase) {
-        TranscriptionPipeline.Phase.ANALYZING -> 0.05f
-        TranscriptionPipeline.Phase.COMPRESSING -> 0.25f
-        TranscriptionPipeline.Phase.SPLITTING -> 0.35f
-        TranscriptionPipeline.Phase.TRANSCRIBING -> {
-            if (totalSteps > 0) {
-                0.35f + (currentStep.toFloat() / totalSteps) * 0.65f
-            } else {
-                0.50f
-            }
-        }
-        null -> 0f
-    }
 
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 600, easing = EaseInOut),
-        label = "progress"
-    )
-
-    val phaseColor = when (phase) {
-        TranscriptionPipeline.Phase.ANALYZING -> SinapsisColors.Warning
-        TranscriptionPipeline.Phase.COMPRESSING -> SinapsisColors.PrimaryLight
-        TranscriptionPipeline.Phase.SPLITTING -> SinapsisColors.PrimaryLight
-        TranscriptionPipeline.Phase.TRANSCRIBING -> SinapsisColors.Accent
-        null -> SinapsisColors.Accent
-    }
-
-    val phaseLabel = when (phase) {
-        TranscriptionPipeline.Phase.ANALYZING -> "Analizando audio..."
-        TranscriptionPipeline.Phase.COMPRESSING -> "Comprimiendo audio..."
-        TranscriptionPipeline.Phase.SPLITTING -> "Dividiendo en segmentos..."
-        TranscriptionPipeline.Phase.TRANSCRIBING -> {
-            if (totalSteps > 1)
-                "Transcribiendo ($currentStep/$totalSteps)..."
-            else
-                "Transcribiendo..."
-        }
-        null -> "Preparando..."
-    }
-
-    val phaseNumber = when (phase) {
-        TranscriptionPipeline.Phase.ANALYZING -> 1
-        TranscriptionPipeline.Phase.COMPRESSING -> 2
-        TranscriptionPipeline.Phase.SPLITTING -> 2
-        TranscriptionPipeline.Phase.TRANSCRIBING -> 3
-        null -> 0
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp)),
-            color = phaseColor,
-            trackColor = SinapsisColors.SurfaceLight,
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            for (i in 1..3) {
-                val dotColor = when {
-                    i < phaseNumber -> SinapsisColors.Success
-                    i == phaseNumber -> phaseColor
-                    else -> SinapsisColors.SurfaceLight
-                }
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(dotColor)
-                )
-                if (i < 3) {
-                    Box(
-                        modifier = Modifier
-                            .width(24.dp)
-                            .height(2.dp)
-                            .background(
-                                if (i < phaseNumber) SinapsisColors.Success
-                                else SinapsisColors.SurfaceLight
-                            )
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = phaseLabel,
-            color = SinapsisColors.TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        if (detail.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = detail,
-                color = SinapsisColors.TextTertiary,
-                fontSize = 12.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "${(animatedProgress * 100).toInt()}%",
-            color = phaseColor,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
 
 @Composable
 private fun SectionCard(
