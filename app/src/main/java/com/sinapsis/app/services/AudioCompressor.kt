@@ -1,13 +1,33 @@
 package com.sinapsis.app.services
 
+import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.transformer.AudioEncoderSettings
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ExportException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -37,7 +57,11 @@ class AudioCompressor {
      * Compresses an audio file to mono, 16kHz, 32kbps AAC.
      * Uses Android's native MediaCodec for hardware-accelerated encoding.
      */
-    suspend fun compress(inputFile: File, outputFile: File): File = withContext(Dispatchers.IO) {
+    suspend fun compress(
+        inputFile: File,
+        outputFile: File,
+        onProgress: (Int) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
         startTimeRef = System.currentTimeMillis()
         logTime("=== INICIO COMPRESION ===")
         logTime("Input: ${inputFile.name} (${inputFile.length()} bytes)")
@@ -54,7 +78,6 @@ class AudioCompressor {
         try {
             extractor.setDataSource(inputFile.absolutePath)
 
-            // Find audio track
             var audioTrackIndex = -1
             var inputFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
@@ -71,27 +94,19 @@ class AudioCompressor {
                 throw IllegalStateException("No audio track found")
             }
 
-            logTime("Track de audio encontrado: index=$audioTrackIndex")
             extractor.selectTrack(audioTrackIndex)
-
             val inputMime = inputFormat.getString(MediaFormat.KEY_MIME)!!
             val inputSampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val inputChannels = try {
                 inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             } catch (_: Exception) { 1 }
 
-            Log.d(TAG, "Formato entrada: $inputMime, $inputSampleRate Hz, $inputChannels canales")
+            val totalDurationUs = try { inputFormat.getLong(MediaFormat.KEY_DURATION) } catch (_: Exception) { 1L }
 
-            logTime("Configurando decoder...")
-            // Configure decoder
             decoder = MediaCodec.createDecoderByType(inputMime)
             decoder.configure(inputFormat, null, null, 0)
             decoder.start()
 
-            logTime("Decoder iniciado: $inputMime")
-
-            // Configure encoder (AAC)
-            logTime("Configurando encoder AAC...")
             val encoderFormat = MediaFormat.createAudioFormat(
                 MediaFormat.MIMETYPE_AUDIO_AAC,
                 TARGET_SAMPLE_RATE,
@@ -105,11 +120,8 @@ class AudioCompressor {
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
             encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
-            logTime("Encoder iniciado")
 
-            // Muxer - created after encoder outputs format
             muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            logTime("Muxer creado, iniciando loop de procesamiento...")
 
             var muxerTrackIndex = -1
             var muxerStarted = false
@@ -118,30 +130,28 @@ class AudioCompressor {
             var encoderDone = false
             
             var processedFrames = 0
-
-            logTime("=== INICIO BUCLE PRINCIPAL ===")
-            val loopStartTime = System.currentTimeMillis()
-            var lastLogTime = loopStartTime
             while (!encoderDone) {
-                // Feed input to decoder
                 if (!inputDone) {
                     val inputBufIndex = decoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
                     if (inputBufIndex >= 0) {
                         val inputBuf = decoder.getInputBuffer(inputBufIndex)!!
                         val sampleSize = extractor.readSampleData(inputBuf, 0)
                         if (sampleSize < 0) {
-                            decoder.queueInputBuffer(inputBufIndex, 0, 0, 0,
-                                MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            decoder.queueInputBuffer(inputBufIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
                             val pts = extractor.sampleTime
                             decoder.queueInputBuffer(inputBufIndex, 0, sampleSize, pts, 0)
                             extractor.advance()
+                            
+                            if (totalDurationUs > 0) {
+                                val progress = ((pts.toDouble() / totalDurationUs) * 100).toInt()
+                                onProgress(progress.coerceIn(0, 99))
+                            }
                         }
                     }
                 }
 
-                // Get decoded PCM from decoder, resample and feed to encoder
                 if (!decoderDone) {
                     val bufferInfo = MediaCodec.BufferInfo()
                     val outputBufIndex = decoder.dequeueOutputBuffer(bufferInfo, CODEC_TIMEOUT_US)
@@ -151,30 +161,23 @@ class AudioCompressor {
                         if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                             decoderDone = true
                             decoder.releaseOutputBuffer(outputBufIndex, false)
-                            // Signal end to encoder
                             val encInBufIndex = encoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
                             if (encInBufIndex >= 0) {
-                                encoder.queueInputBuffer(encInBufIndex, 0, 0, 0,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                encoder.queueInputBuffer(encInBufIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             }
                         } else if (bufferInfo.size > 0) {
-                            // Resample PCM: change sample rate and downmix to mono
                             val resampled = resamplePcm(
                                 pcmBuffer, bufferInfo.size,
                                 inputSampleRate, TARGET_SAMPLE_RATE,
                                 inputChannels, TARGET_CHANNELS
                             )
-
                             decoder.releaseOutputBuffer(outputBufIndex, false)
-
-                            // Feed resampled PCM to encoder
                             val encInBufIndex = encoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
                             if (encInBufIndex >= 0) {
                                 val encInputBuf = encoder.getInputBuffer(encInBufIndex)!!
                                 encInputBuf.clear()
                                 encInputBuf.put(resampled)
-                                val pts = bufferInfo.presentationTimeUs
-                                encoder.queueInputBuffer(encInBufIndex, 0, resampled.size, pts, 0)
+                                encoder.queueInputBuffer(encInBufIndex, 0, resampled.size, bufferInfo.presentationTimeUs, 0)
                             }
                         } else {
                             decoder.releaseOutputBuffer(outputBufIndex, false)
@@ -182,7 +185,6 @@ class AudioCompressor {
                     }
                 }
 
-                // Get encoded output from encoder and write to muxer
                 val encBufferInfo = MediaCodec.BufferInfo()
                 val encOutputBufIndex = encoder.dequeueOutputBuffer(encBufferInfo, CODEC_TIMEOUT_US)
                 when {
@@ -191,38 +193,29 @@ class AudioCompressor {
                             muxerTrackIndex = muxer.addTrack(encoder.outputFormat)
                             muxer.start()
                             muxerStarted = true
-                            Log.d(TAG, "Muxer iniciado con nuevo formato")
                         }
                     }
                     encOutputBufIndex >= 0 -> {
                         val encodedData = encoder.getOutputBuffer(encOutputBufIndex)!!
-
                         if (encBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                             encBufferInfo.size = 0
                         }
-
                         if (encBufferInfo.size > 0 && muxerStarted) {
                             encodedData.position(encBufferInfo.offset)
                             encodedData.limit(encBufferInfo.offset + encBufferInfo.size)
                             muxer.writeSampleData(muxerTrackIndex, encodedData, encBufferInfo)
                             processedFrames++
-                            if (processedFrames % 100 == 0) {
-                                logTime("Procesando frame $processedFrames")
-                            }
                         }
-
                         encoder.releaseOutputBuffer(encOutputBufIndex, false)
-
                         if (encBufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                             encoderDone = true
                         }
                     }
                 }
             }
-            Log.d(TAG, "Compresión finalizada. Tamaño final: ${outputFile.length()} bytes")
             logTime("=== FIN COMPRESION ===")
+            onProgress(100)
         } catch (e: Exception) {
-            Log.e(TAG, "Error durante la compresión: ${e.message}", e)
             throw e
         } finally {
             try { extractor.release() } catch (_: Exception) {}
@@ -236,6 +229,246 @@ class AudioCompressor {
         }
 
         outputFile
+    }
+
+    /**
+     * Compresses without resampling for faster processing (Phase 1).
+     */
+    suspend fun compressFast(
+        inputFile: File,
+        outputFile: File,
+        onProgress: (Int) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        startTimeRef = System.currentTimeMillis()
+        logTime("=== INICIO COMPRESION FAST ===")
+        if (!inputFile.exists()) throw IllegalArgumentException("Input file not found")
+        if (outputFile.exists()) outputFile.delete()
+
+        var decoder: MediaCodec? = null
+        var encoder: MediaCodec? = null
+        var muxer: MediaMuxer? = null
+
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(inputFile.absolutePath)
+            var audioTrackIndex = -1
+            var inputFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    audioTrackIndex = i
+                    inputFormat = format
+                    break
+                }
+            }
+
+            if (audioTrackIndex == -1 || inputFormat == null) throw IllegalStateException("No audio track found")
+
+            extractor.selectTrack(audioTrackIndex)
+            val inputMime = inputFormat.getString(MediaFormat.KEY_MIME)!!
+            val inputSampleRate = try { inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) } catch (_: Exception) { 44100 }
+            val inputChannels = try { inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) } catch (_: Exception) { 1 }
+            val totalDurationUs = try { inputFormat.getLong(MediaFormat.KEY_DURATION) } catch (_: Exception) { 1L }
+
+            decoder = MediaCodec.createDecoderByType(inputMime)
+            decoder.configure(inputFormat, null, null, 0)
+            decoder.start()
+
+            val encoderFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, inputSampleRate, inputChannels).apply {
+                setInteger(MediaFormat.KEY_BIT_RATE, TARGET_BITRATE)
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+            }
+
+            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
+
+            muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+
+            var muxerTrackIndex = -1
+            var muxerStarted = false
+            var inputDone = false
+            var decoderDone = false
+            var encoderDone = false
+
+            while (!encoderDone) {
+                if (!inputDone) {
+                    val inputBufIndex = decoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                    if (inputBufIndex >= 0) {
+                        val inputBuf = decoder.getInputBuffer(inputBufIndex)!!
+                        val sampleSize = extractor.readSampleData(inputBuf, 0)
+                        if (sampleSize < 0) {
+                            decoder.queueInputBuffer(inputBufIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            val pts = extractor.sampleTime
+                            decoder.queueInputBuffer(inputBufIndex, 0, sampleSize, pts, 0)
+                            extractor.advance()
+                            if (totalDurationUs > 0) {
+                                val progress = ((pts.toDouble() / totalDurationUs) * 100).toInt()
+                                onProgress(progress.coerceIn(0, 99))
+                            }
+                        }
+                    }
+                }
+
+                if (!decoderDone) {
+                    val bufferInfo = MediaCodec.BufferInfo()
+                    val outputBufIndex = decoder.dequeueOutputBuffer(bufferInfo, CODEC_TIMEOUT_US)
+                    if (outputBufIndex >= 0) {
+                        val pcmBuffer = decoder.getOutputBuffer(outputBufIndex)!!
+                        if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            decoderDone = true
+                            decoder.releaseOutputBuffer(outputBufIndex, false)
+                            val encInBufIndex = encoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                            if (encInBufIndex >= 0) {
+                                encoder.queueInputBuffer(encInBufIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            }
+                        } else if (bufferInfo.size > 0) {
+                            // Forward PCM block without resampling
+                            val encInBufIndex = encoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                            if (encInBufIndex >= 0) {
+                                val encInputBuf = encoder.getInputBuffer(encInBufIndex)!!
+                                encInputBuf.clear()
+                                encInputBuf.put(pcmBuffer)
+                                encoder.queueInputBuffer(encInBufIndex, 0, bufferInfo.size, bufferInfo.presentationTimeUs, 0)
+                                decoder.releaseOutputBuffer(outputBufIndex, false)
+                            } else {
+                                // Must not release, will try next loop
+                            }
+                        } else {
+                            decoder.releaseOutputBuffer(outputBufIndex, false)
+                        }
+                    }
+                }
+
+                val encBufferInfo = MediaCodec.BufferInfo()
+                val encOutputBufIndex = encoder.dequeueOutputBuffer(encBufferInfo, CODEC_TIMEOUT_US)
+                when {
+                    encOutputBufIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        if (!muxerStarted) {
+                            muxerTrackIndex = muxer.addTrack(encoder.outputFormat)
+                            muxer.start()
+                            muxerStarted = true
+                        }
+                    }
+                    encOutputBufIndex >= 0 -> {
+                        val encodedData = encoder.getOutputBuffer(encOutputBufIndex)!!
+                        if (encBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) encBufferInfo.size = 0
+                        if (encBufferInfo.size > 0 && muxerStarted) {
+                            encodedData.position(encBufferInfo.offset)
+                            encodedData.limit(encBufferInfo.offset + encBufferInfo.size)
+                            muxer.writeSampleData(muxerTrackIndex, encodedData, encBufferInfo)
+                        }
+                        encoder.releaseOutputBuffer(encOutputBufIndex, false)
+                        if (encBufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) encoderDone = true
+                    }
+                }
+            }
+            logTime("=== FIN COMPRESION FAST ===")
+            onProgress(100)
+        } catch (e: Exception) {
+            throw e
+        } finally {
+            try { extractor.release() } catch (_: Exception) {}
+            try { decoder?.stop(); decoder?.release() } catch (_: Exception) {}
+            try { encoder?.stop(); encoder?.release() } catch (_: Exception) {}
+            try { muxer?.stop(); muxer?.release() } catch (_: Exception) {}
+        }
+        if (!outputFile.exists() || outputFile.length() == 0L) throw IllegalStateException("Failed")
+        outputFile
+    }
+
+    /**
+     * Compresses using Media3 Transformer native APIs with Transcoding forced via SonicAudioProcessor
+     */
+    suspend fun compressWithTransformer(
+        context: Context,
+        inputFile: File,
+        outputFile: File,
+        onProgress: (Int) -> Unit
+    ): File = withContext(Dispatchers.Main) {
+        logTime("=== INICIO COMPRESION TRANSFORMER ===")
+        withContext(Dispatchers.IO) {
+            if (outputFile.exists()) outputFile.delete()
+        }
+
+        val sonicProcessor = SonicAudioProcessor().apply {
+            setOutputSampleRateHz(16000)
+        }
+        
+        val mediaItem = MediaItem.fromUri(inputFile.toURI().toString())
+        val editedMediaItem = EditedMediaItem.Builder(mediaItem)
+            .setRemoveVideo(true)
+            .setEffects(
+                Effects(
+                    listOf(sonicProcessor), // Forces pure Transcoding
+                    listOf()
+                )
+            ).build()
+
+        val encoderFactory = DefaultEncoderFactory.Builder(context)
+            .setRequestedAudioEncoderSettings(
+                AudioEncoderSettings.Builder()
+                    .setBitrate(32000)
+                    .build()
+            ).build()
+
+        return@withContext suspendCancellableCoroutine { continuation ->
+            var isContinuationResumed = false
+            
+            val listener = object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    if (!isContinuationResumed) {
+                        isContinuationResumed = true
+                        logTime("=== FIN COMPRESION TRANSFORMER ===")
+                        onProgress(100)
+                        continuation.resume(outputFile)
+                    }
+                }
+
+                override fun onError(
+                    composition: Composition,
+                    exportResult: ExportResult,
+                    exportException: ExportException
+                ) {
+                    if (!isContinuationResumed) {
+                        isContinuationResumed = true
+                        logTime("=== ERROR TRANSFORMER: ${exportException.message} ===")
+                        continuation.resumeWithException(exportException)
+                    }
+                }
+            }
+
+            val transformer = Transformer.Builder(context)
+                .setEncoderFactory(encoderFactory)
+                .addListener(listener)
+                .build()
+
+            val progressScope = CoroutineScope(Dispatchers.Main)
+            val progressJob = progressScope.launch {
+                val progressHolder = ProgressHolder()
+                while (isActive && !isContinuationResumed) {
+                    val progressState = transformer.getProgress(progressHolder)
+                    if (progressState == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        onProgress(progressHolder.progress)
+                    }
+                    delay(200)
+                }
+            }
+
+            transformer.start(editedMediaItem, outputFile.absolutePath)
+
+            continuation.invokeOnCancellation {
+                if (!isContinuationResumed) {
+                    isContinuationResumed = true
+                    transformer.cancel()
+                    progressJob.cancel()
+                }
+            }
+        }
     }
 
     /**

@@ -205,15 +205,40 @@ fun RecordingDetailScreen(
                         durationSeconds = recording.duration
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.compressAudio() },
+                            enabled = !uiState.isCompressing,
+                            colors = ButtonDefaults.buttonColors(containerColor = SinapsisColors.Primary),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Con resample", fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = { viewModel.compressFast() },
+                            enabled = !uiState.isCompressing,
+                            colors = ButtonDefaults.buttonColors(containerColor = SinapsisColors.PrimaryLight),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Sin resample", fontSize = 12.sp)
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(4.dp))
+                    
                     Button(
-                        onClick = { viewModel.compressAudio() },
+                        onClick = { viewModel.compressWithTransformer(context) },
                         enabled = !uiState.isCompressing,
-                        colors = ButtonDefaults.buttonColors(containerColor = SinapsisColors.Primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF4CAF50)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Compress, contentDescription = null)
+                        Icon(Icons.Default.Compress, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Comprimir (debug)")
+                        Text("Transformer (Recomendado)", color = androidx.compose.ui.graphics.Color.White)
                     }
                     if (uiState.compressLog != null) {
                         Text(
