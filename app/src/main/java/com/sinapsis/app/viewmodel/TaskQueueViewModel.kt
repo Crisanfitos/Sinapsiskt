@@ -23,15 +23,17 @@ class TaskQueueViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
     fun cancelTask(recordingId: Long) {
-        // Cancel WorkManager job
-        taskQueueManager.cancelTranscription(recordingId)
-        
-        // Ensure DB is updated to avoid zombie queued tasks
         viewModelScope.launch {
-            val recording = repository.getById(recordingId)
-            if (recording != null && (recording.status == RecordingEntity.STATUS_QUEUED ||
+            val recording = repository.getById(recordingId) ?: return@launch
+            
+            if (recording.status == RecordingEntity.STATUS_GENERATING_NOTES) {
+                taskQueueManager.cancelNotesGeneration(recordingId)
+                repository.updateStatus(recordingId, RecordingEntity.STATUS_TRANSCRIBED)
+            } else if (recording.status == RecordingEntity.STATUS_QUEUED ||
                 recording.status == RecordingEntity.STATUS_COMPRESSING ||
-                recording.status == RecordingEntity.STATUS_TRANSCRIBING)) {
+                recording.status == RecordingEntity.STATUS_TRANSCRIBING
+            ) {
+                taskQueueManager.cancelTranscription(recordingId)
                 repository.updateStatus(recordingId, RecordingEntity.STATUS_RECORDED)
             }
         }

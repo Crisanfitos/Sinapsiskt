@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import com.sinapsis.app.data.db.RecordingEntity
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -60,6 +61,9 @@ fun RecordingDetailScreen(
         }
     }
 
+    var showEditTitleDialog by remember { mutableStateOf(false) }
+    var editTitleText by remember { mutableStateOf("") }
+
     // Diálogo de confirmación para eliminar
     if (showDeleteDialog) {
         AlertDialog(
@@ -81,6 +85,51 @@ fun RecordingDetailScreen(
             containerColor = SinapsisColors.Surface,
             titleContentColor = SinapsisColors.TextPrimary,
             textContentColor = SinapsisColors.TextSecondary
+        )
+    }
+
+    // Diálogo para editar el título
+    if (showEditTitleDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditTitleDialog = false },
+            title = { Text("Renombrar grabación") },
+            text = {
+                OutlinedTextField(
+                    value = editTitleText,
+                    onValueChange = { editTitleText = it },
+                    label = { Text("Nuevo nombre") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SinapsisColors.Primary,
+                        unfocusedBorderColor = SinapsisColors.TextTertiary,
+                        focusedLabelColor = SinapsisColors.Primary,
+                        cursorColor = SinapsisColors.Primary,
+                        focusedTextColor = SinapsisColors.TextPrimary,
+                        unfocusedTextColor = SinapsisColors.TextPrimary
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (editTitleText.isNotBlank()) {
+                            viewModel.updateTitle(editTitleText.trim())
+                        }
+                        showEditTitleDialog = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = SinapsisColors.Primary)
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showEditTitleDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = SinapsisColors.TextSecondary)
+                ) { Text("Cancelar") }
+            },
+            containerColor = SinapsisColors.Surface,
+            titleContentColor = SinapsisColors.TextPrimary,
+            textContentColor = SinapsisColors.TextPrimary
+
         )
     }
 
@@ -114,12 +163,28 @@ fun RecordingDetailScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        uiState.recording?.title ?: "Detalle",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { 
+                            editTitleText = uiState.recording?.title ?: ""
+                            showEditTitleDialog = true 
+                        }
+                    ) {
+                        Text(
+                            text = uiState.recording?.title ?: "Detalle",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Editar título",
+                            tint = SinapsisColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
@@ -319,7 +384,7 @@ fun RecordingDetailScreen(
                 // Notes section
                 SectionCard(title = "Apuntes Finales Estructurados") {
                     if (recording.notes.isNullOrEmpty()) {
-                        if (uiState.isGeneratingNotes) {
+                        if (recording.status == RecordingEntity.STATUS_GENERATING_NOTES) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.fillMaxWidth()

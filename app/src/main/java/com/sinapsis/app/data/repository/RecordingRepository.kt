@@ -2,9 +2,24 @@ package com.sinapsis.app.data.repository
 
 import com.sinapsis.app.data.db.RecordingDao
 import com.sinapsis.app.data.db.RecordingEntity
+import com.sinapsis.app.data.db.DailyUsageDao
+import com.sinapsis.app.data.db.DailyUsageEntity
 import kotlinx.coroutines.flow.Flow
 
-class RecordingRepository(private val dao: RecordingDao) {
+class RecordingRepository(private val dao: RecordingDao, private val dailyUsageDao: DailyUsageDao) {
+
+    suspend fun getDailyTranscriptionCount(date: String): Int {
+        return dailyUsageDao.getUsageByDate(date)?.transcriptionsCount ?: 0
+    }
+
+    suspend fun incrementDailyTranscriptionCount(date: String) {
+        val usage = dailyUsageDao.getUsageByDate(date)
+        if (usage == null) {
+            dailyUsageDao.insertUsage(DailyUsageEntity(date, 1))
+        } else {
+            dailyUsageDao.incrementUsage(date)
+        }
+    }
 
     val allRecordings: Flow<List<RecordingEntity>> = dao.getAllRecordings()
 
@@ -16,6 +31,10 @@ class RecordingRepository(private val dao: RecordingDao) {
 
     suspend fun updateTranscription(id: Long, transcription: String, status: String) {
         dao.updateTranscription(id, transcription, status)
+    }
+
+    suspend fun updateTitle(id: Long, title: String) {
+        dao.updateTitle(id, title)
     }
 
     suspend fun updateNotes(id: Long, notes: String, status: String) {

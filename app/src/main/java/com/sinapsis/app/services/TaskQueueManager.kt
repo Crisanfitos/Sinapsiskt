@@ -42,10 +42,44 @@ class TaskQueueManager(private val context: Context) {
     }
 
     /**
+     * Enqueues a background notes generation task for the given recording ID.
+     */
+    fun enqueueNotesGeneration(recordingId: Long) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val inputData = Data.Builder()
+            .putLong(NotesWorker.KEY_RECORDING_ID, recordingId)
+            .build()
+
+        val workRequest = OneTimeWorkRequestBuilder<NotesWorker>()
+            .setConstraints(constraints)
+            .setInputData(inputData)
+            .addTag("notes_generation")
+            .addTag("recording_$recordingId")
+            .build()
+
+        // Keep it unique per recording
+        workManager.enqueueUniqueWork(
+            "notes_work_$recordingId",
+            ExistingWorkPolicy.REPLACE,
+            workRequest
+        )
+    }
+
+    /**
      * Cancels an ongoing transcription task by recording ID.
      */
     fun cancelTranscription(recordingId: Long) {
         workManager.cancelUniqueWork("transcription_work_$recordingId")
+    }
+
+    /**
+     * Cancels an ongoing notes generation task by recording ID.
+     */
+    fun cancelNotesGeneration(recordingId: Long) {
+        workManager.cancelUniqueWork("notes_work_$recordingId")
     }
 
     /**

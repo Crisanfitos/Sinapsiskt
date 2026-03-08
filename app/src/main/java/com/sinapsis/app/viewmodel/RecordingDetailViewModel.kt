@@ -17,7 +17,6 @@ import java.io.File
 data class DetailUiState(
     val recording: RecordingEntity? = null,
     val isLoading: Boolean = true,
-    val isGeneratingNotes: Boolean = false,
     val error: String? = null,
     val isDeleted: Boolean = false
 )
@@ -45,6 +44,13 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
+    fun updateTitle(newTitle: String) {
+        val recording = _uiState.value.recording ?: return
+        viewModelScope.launch {
+            repository.updateTitle(recording.id, newTitle)
+        }
+    }
+
     // ---------- TRANSCRIPCIÓN ----------
     fun transcribe() {
         val recording = _uiState.value.recording ?: return
@@ -52,9 +58,18 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
             _uiState.value = _uiState.value.copy(error = "API Key no configurada")
             return
         }
-        
-        // Encolamos la tarea en WorkManager en lugar de procesarla en línea
-        taskQueueManager.enqueueTranscription(recording.id)
+
+        viewModelScope.launch {
+            val today = java.time.LocalDate.now().toString()
+            val count = repository.getDailyTranscriptionCount(today)
+            if (count >= 3) {
+                _uiState.value = _uiState.value.copy(error = "Has alcanzado el límite de 3 transcripciones por hoy")
+                return@launch
+            }
+            
+            // Encolamos la tarea en WorkManager en lugar de procesarla en línea
+            taskQueueManager.enqueueTranscription(recording.id)
+        }
     }
 
     // ---------- GENERAR APUNTES ----------
@@ -69,20 +84,9 @@ class RecordingDetailViewModel(application: Application) : AndroidViewModel(appl
             _uiState.value = _uiState.value.copy(error = "API Key no configurada")
             return
         }
-        viewModelScope.launch {
-            try {
-                _uiState.value = _uiState.value.copy(isGeneratingNotes = true, error = null)
-                repository.updateStatus(recording.id, RecordingEntity.STATUS_GENERATING_NOTES)
-                val notes = notesService.generateNotes(transcription)
-                repository.updateNotes(recording.id, notes, RecordingEntity.STATUS_NOTES_GENERATED)
-                val updated = repository.getById(recording.id)
-                _uiState.value = _uiState.value.copy(recording = updated, isGeneratingNotes = false)
-            } catch (e: Exception) {
-                repository.updateStatus(recording.id, RecordingEntity.STATUS_ERROR)
-                val updated = repository.getById(recording.id)
-                _uiState.value = _uiState.value.copy(recording = updated, isGeneratingNotes = false, error = "Error al generar apuntes: ${e.message}")
-            }
-        }
+        
+        // Encolamos la tarea en WorkManager
+        taskQueueManager.enqueueNotesGeneration(recording.id)
     }
 
     // ---------- EXPORTAR A WORD ----------

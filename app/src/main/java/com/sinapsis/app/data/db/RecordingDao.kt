@@ -20,6 +20,9 @@ interface RecordingDao {
     @Insert
     suspend fun insertRecording(recording: RecordingEntity): Long
 
+    @Query("UPDATE recordings SET title = :title, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateTitle(id: Long, title: String, updatedAt: Long = System.currentTimeMillis())
+
     @Query("UPDATE recordings SET transcription = :transcription, status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateTranscription(id: Long, transcription: String, status: String, updatedAt: Long = System.currentTimeMillis())
 
@@ -38,7 +41,7 @@ interface RecordingDao {
     @Query("UPDATE recordings SET transcription_progress = :progress, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateTranscriptionProgress(id: Long, progress: Int, updatedAt: Long = System.currentTimeMillis())
 
-    @Query("SELECT * FROM recordings WHERE status IN ('queued', 'compressing', 'transcribing') ORDER BY updated_at DESC")
+    @Query("SELECT * FROM recordings WHERE status IN ('queued', 'compressing', 'transcribing', 'generating_notes') ORDER BY updated_at DESC")
     fun getActiveJobs(): Flow<List<RecordingEntity>>
 
     @Query("DELETE FROM recordings WHERE id = :id")

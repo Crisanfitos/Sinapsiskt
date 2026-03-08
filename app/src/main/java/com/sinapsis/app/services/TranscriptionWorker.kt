@@ -107,6 +107,11 @@ class TranscriptionWorker(
             repository.updateTranscriptionProgress(recordingId, 100)
             repository.updateCompressionProgress(recordingId, 100)
             repository.updateTranscription(recordingId, transcription, RecordingEntity.STATUS_TRANSCRIBED)
+            
+            // Increment daily transcription count
+            val today = java.time.LocalDate.now().toString()
+            repository.incrementDailyTranscriptionCount(today)
+            
             Log.i(TAG, "Transcription completed for recording $recordingId")
 
             return Result.success(workDataOf("transcription" to transcription))

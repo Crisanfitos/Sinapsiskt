@@ -15,7 +15,7 @@ import com.sinapsis.app.services.TaskQueueManager
 class SinapsisApp : Application() {
 
     val database by lazy { AppDatabase.getDatabase(this) }
-    val repository by lazy { RecordingRepository(database.recordingDao()) }
+    val repository by lazy { RecordingRepository(database.recordingDao(), database.dailyUsageDao()) }
     val audioRecorder by lazy { AudioRecorderService(this) }
 
     val audioAnalyzer by lazy { AudioAnalyzer() }

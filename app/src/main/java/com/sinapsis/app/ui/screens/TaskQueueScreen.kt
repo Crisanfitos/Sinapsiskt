@@ -86,18 +86,19 @@ fun TaskQueueItem(
     task: RecordingEntity,
     onCancel: () -> Unit
 ) {
-    // A single progress variable logic
     val progress = when (task.status) {
         RecordingEntity.STATUS_QUEUED -> 0
         RecordingEntity.STATUS_COMPRESSING -> task.compressionProgress.coerceIn(0, 100)
         RecordingEntity.STATUS_TRANSCRIBING -> task.transcriptionProgress.coerceIn(0, 100)
+        RecordingEntity.STATUS_GENERATING_NOTES -> 0
         else -> 0
     }
 
     val statusText = when (task.status) {
-        RecordingEntity.STATUS_QUEUED -> "En cola"
+        RecordingEntity.STATUS_QUEUED -> "En cola transcribiendo..."
         RecordingEntity.STATUS_COMPRESSING -> "Comprimiendo ($progress%)"
         RecordingEntity.STATUS_TRANSCRIBING -> "Transcribiendo ($progress%)"
+        RecordingEntity.STATUS_GENERATING_NOTES -> "Analizando contexto IA..."
         else -> "Procesando"
     }
 
@@ -107,6 +108,7 @@ fun TaskQueueItem(
         RecordingEntity.STATUS_QUEUED -> 0.01f // barely started
         RecordingEntity.STATUS_COMPRESSING -> (progress / 100f) * 0.3f
         RecordingEntity.STATUS_TRANSCRIBING -> 0.3f + ((progress / 100f) * 0.7f)
+        RecordingEntity.STATUS_GENERATING_NOTES -> 0.0f // indeterminate represented differently or 0% for now
         else -> 0f
     }
 
